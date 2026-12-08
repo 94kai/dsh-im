@@ -107,6 +107,7 @@ export async function askInWorkspaceSession({
   askOptions,
   deferredDelivery,
   onNotice,
+  fixedSessionId = null,
 }) {
   const initialTitle = contextEnhanced
     ? initialSessionTitle({
@@ -127,11 +128,19 @@ export async function askInWorkspaceSession({
         await awaitPendingConversationSwitch(harness, key);
         const dsBotSessionId = await harness.resolveDsBotSession?.(key);
         dsBotSession = Boolean(dsBotSessionId);
-        let sessionId = dsBotSessionId || state.sessionFor(key);
+        // A prefix-routed turn names its Session explicitly; the conversation
+        // binding stays untouched, so ordinary messages keep their own Session.
+        let sessionId = fixedSessionId || dsBotSessionId || state.sessionFor(key);
         diagnostic.sessionId = sessionId;
         let session = sessionId ? workspaceSession(harness, sessionId, key) : null;
         const replacingUnreadable = sessionId && sessionId === unreadableSessionId;
         if (!session || replacingUnreadable || !(await sessionExists(session, existsOptions))) {
+          if (fixedSessionId) {
+            throw Object.assign(
+              new Error('前缀路由的目标会话不可用。'),
+              { code: 'prefix-route-session-unavailable' },
+            );
+          }
           if (dsBotSessionId) {
             throw Object.assign(new Error('DS Bot 的当前会话不可用。'), { code: 'ds-bot-unavailable' });
           }

@@ -6,6 +6,7 @@ import { isDefaultReplyContent, normalizeReplyContent, validateReplyContent } fr
 import { atConnectionStage, connectionStageError, extractConnectionEvidence } from './connection-error.mjs';
 import { validateBotAlias, withBotAlias } from './bot-alias.mjs';
 import { defaultImWorkspace, ensureImWorkspaceDirectory, sameWorkspacePath } from './default-workspace.mjs';
+import { getPrefixRouteStore } from './prefix-route-store.mjs';
 import {
   mkdir,
   readFile,
@@ -2229,6 +2230,14 @@ export function createBotWorkspaceScope(
             throw error;
           }
           return workspaces.conversationWorkspaceFor(botId, conversationKey);
+        };
+      }
+      if (property === 'prefixRoute') {
+        // Prefix routing reads the bot's saved route per message; the settings
+        // page writes the same document, so no restart is needed after saving.
+        return async () => {
+          if (!isCurrentScope()) return null;
+          return getPrefixRouteStore().get(botId);
         };
       }
       if (property === 'resolveConversationWorkspace') {

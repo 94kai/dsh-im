@@ -3,6 +3,7 @@ import * as React from 'react';
 import { AccessPolicySettingsPage } from './access-policy-settings.js';
 import { BotGeneralSettingsPage } from './bot-general-settings.js';
 import { BotSettingsTabs } from './bot-settings-tabs.js';
+import { PREFIX_ROUTE_ENDPOINTS } from '../../src/channels/shared/prefix-route.mjs';
 import { DsBotSettingsPage } from './ds-bot-settings.js';
 import { FeishuGroupSettingsPage } from './channels/feishu/group-settings.js';
 import { FeishuVoiceSettingsPage } from './channels/feishu/voice-settings.js';
@@ -31,6 +32,7 @@ export const DELIVERY_ENDPOINTS = Object.freeze({
 export const BOT_SETTINGS_TABS = Object.freeze([
   Object.freeze({ id: 'general', label: '通用' }),
   Object.freeze({ id: 'delivery', label: '投递设置' }),
+  Object.freeze({ id: 'prefix-route', label: '前缀路由' }),
   Object.freeze({ id: 'ds-bot', label: '绑定 DS Bot' }),
   Object.freeze({ id: 'access', label: '访问设置' }),
 ]);
@@ -721,6 +723,137 @@ function TargetRow({ definition, target, botId, connected, rpcCall, onChanged, o
       : null);
 }
 
+
+/**
+ * Prefix routing: messages that start with the saved prefix go to a fixed
+ * Session in whatever Workspace it lives, while every other message keeps the
+ * conversation's own Session. The route is stored per bot.
+ */
+function PrefixRouteSettingsPage({ account, rpcCall }) {
+  const [phase, setPhase] = React.useState('loading');
+  const [route, setRoute] = React.useState({ enabled: false, prefix: '', sessionId: '' });
+  const [sessions, setSessions] = React.useState([]);
+  const [saving, setSaving] = React.useState(false);
+  const [feedback, setFeedback] = React.useState(null);
+  const [error, setError] = React.useState(null);
+  const mounted = React.useRef(true);
+
+  const load = React.useCallback(async () => {
+    setPhase('loading');
+    setError(null);
+    try {
+      const value = unwrapRpcResult(await rpcCall(PREFIX_ROUTE_ENDPOINTS.get, { botId: account.botId }));
+      if (!mounted.current) return;
+      const saved = value?.route ?? {};
+      setRoute({
+        enabled: saved.enabled === true,
+        prefix: typeof saved.prefix === 'string' ? saved.prefix : '',
+        sessionId: typeof saved.sessionId === 'string' ? saved.sessionId : '',
+      });
+      setPhase('ready');
+    } catch (caught) {
+      if (!mounted.current) return;
+      setError(presentError(caught, '无法读取前缀路由设置，请稍后重试。'));
+      setPhase('error');
+    }
+    try {
+      const listed = unwrapRpcResult(await rpcCall(PREFIX_ROUTE_ENDPOINTS.sessions, { botId: account.botId }));
+      if (mounted.current) setSessions(Array.isArray(listed?.sessions) ? listed.sessions : []);
+    } catch {
+      if (mounted.current) setSessions([]);
+    }
+  }, [account.botId, rpcCall]);
+
+  React.useEffect(() => {
+    mounted.current = true;
+    void load();
+    return () => { mounted.current = false; };
+  }, [load]);
+
+  const save = async () => {
+    if (saving) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const value = unwrapRpcResult(await rpcCall(PREFIX_ROUTE_ENDPOINTS.set, {
+        botId: account.botId,
+        enabled: route.enabled,
+        prefix: route.prefix,
+        sessionId: route.sessionId,
+      }));
+      if (!mounted.current) return;
+      const saved = value?.route ?? route;
+      setRoute({ enabled: saved.enabled === true, prefix: saved.prefix ?? '', sessionId: saved.sessionId ?? '' });
+      setFeedback('已保存');
+    } catch (caught) {
+      if (mounted.current) setFeedback(presentError(caught, '保存失败，请检查前缀和目标会话。'));
+    } finally {
+      if (mounted.current) setSaving(false);
+    }
+  };
+
+  if (phase === 'error') {
+    return h('section', { className: 'dim-prefixRoute', 'aria-label': '前缀路由' },
+      h('p', { className: 'dim-accessFeedback', 'data-tone': 'error', role: 'alert' }, error),
+      h(DeliveryButton, { onClick: () => void load() }, '重试'));
+  }
+
+  const options = sessions.slice(0, 20);
+  const known = options.some((session) => session.sessionId === route.sessionId);
+  return h('section', { className: 'dim-prefixRoute', 'aria-label': '前缀路由' },
+    h('p', { className: 'dim-botGeneralHelp' },
+      '以该前缀开头的消息会发给下面选定的会话（跨工作区也行）；不带前缀的消息继续走本聊天原来的会话，两边回复都回到这里。前缀不解析成命令，图片和文件照常作为该消息的附件。'),
+    h('div', { className: 'dim-botGeneralRow' },
+      h('div', { className: 'dim-botGeneralText' },
+        h('label', { className: 'dim-botGeneralTitle' }, '启用前缀路由'),
+        h('p', { className: 'dim-botGeneralHelp' }, '保存后立即生效，下次重载插件也不会丢。')),
+      h('div', { className: 'dim-botGeneralControl' },
+        h('input', {
+          type: 'checkbox', role: 'switch', className: 'dim-contextSwitch',
+          checked: route.enabled, disabled: saving || phase !== 'ready',
+          'aria-label': '启用前缀路由',
+          onChange: (event) => setRoute({ ...route, enabled: event.target.checked }),
+        }))),
+    h('div', { className: 'dim-botGeneralRow' },
+      h('div', { className: 'dim-botGeneralText' },
+        h('label', { className: 'dim-botGeneralTitle' }, '前缀'),
+        h('p', { className: 'dim-botGeneralHelp' }, '最长 32 个字符，不能以 / 开头。')),
+      h('div', { className: 'dim-botGeneralControl' },
+        h('input', {
+          type: 'text', className: 'dim-deliveryInput', value: route.prefix,
+          disabled: saving || phase !== 'ready', placeholder: '例如 !!',
+          maxLength: 32, 'aria-label': '前缀',
+          onChange: (event) => setRoute({ ...route, prefix: event.target.value }),
+        }))),
+    h('div', { className: 'dim-botGeneralRow' },
+      h('div', { className: 'dim-botGeneralText' },
+        h('label', { className: 'dim-botGeneralTitle' }, '目标会话'),
+        h('p', { className: 'dim-botGeneralHelp' },
+          '来自最近 20 个会话；按标题、工作区或 ID 选择。')),
+      h('div', { className: 'dim-botGeneralControl' },
+        h('select', {
+          className: 'dim-deliveryInput', value: route.sessionId,
+          disabled: saving || phase !== 'ready',
+          'aria-label': '目标会话',
+          onChange: (event) => setRoute({ ...route, sessionId: event.target.value }),
+        },
+        h('option', { value: '' }, '请选择目标会话'),
+        !known && route.sessionId
+          ? h('option', { value: route.sessionId }, `已保存：${route.sessionId}`)
+          : null,
+        options.map((session) => h('option', {
+          key: session.sessionId, value: session.sessionId,
+        }, `${session.title || '暂无标题'} — ${session.workspace || '未知工作区'}（${session.sessionId}）`))))),
+    h('div', { className: 'dim-botGeneralActions' },
+      h(DeliveryButton, { onClick: () => void load(), disabled: saving }, '刷新会话列表'),
+      h(DeliveryButton, { kind: 'primary', onClick: () => void save(), disabled: saving }, saving ? '正在保存…' : '保存')),
+    feedback ? h('p', {
+      className: 'dim-accessFeedback',
+      'data-tone': feedback === '已保存' ? 'success' : 'error',
+      role: 'status',
+    }, feedback) : null);
+}
+
 export function DeliveryTargetSettingsPage({
   channel,
   account,
@@ -964,6 +1097,8 @@ export function DeliveryTargetSettingsPage({
   },
   activeTab.id === 'general'
     ? h(BotGeneralSettingsPage, { key: `${channel}:${account.botId}`, channel, account, rpcCall: accessRpcCall })
+    : activeTab.id === 'prefix-route'
+    ? h(PrefixRouteSettingsPage, { key: `${channel}:${account.botId}:prefix-route`, account, rpcCall: invoke })
     : activeTab.id === 'ds-bot'
     ? h(DsBotSettingsPage, {
         key: account.botId, botId: account.botId, rpcCall: invoke,

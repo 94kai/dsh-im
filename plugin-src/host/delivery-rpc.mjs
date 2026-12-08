@@ -1,5 +1,8 @@
 import { registerManagementRpc } from '../management-rpc.mjs';
 import { resolveRpcAuthority } from './rpc-authority.mjs';
+import { PREFIX_ROUTE_ENDPOINTS } from '../../src/channels/shared/prefix-route.mjs';
+import { getPrefixRouteStore } from '../../src/channels/shared/prefix-route-store.mjs';
+import { createPrefixRouteRpcHandler, listRecentSessions } from './prefix-route-rpc.mjs';
 
 export const DELIVERY_RPC_CHANNEL = '/dsh-im-delivery';
 export const DELIVERY_TEST_MESSAGE = 'DSH-IM 主动投递测试成功。';
@@ -197,9 +200,22 @@ export function createDeliveryRpcHandler(service) {
 }
 
 export function installDeliveryRpc(ctx, service, { authority } = {}) {
+  // The prefix-route endpoints ride this channel because the bot settings page
+  // already talks to it and the setting is per bot, like a delivery target.
+  let sessionQuery = null;
+  if (typeof ctx?.inject === 'function') {
+    ctx.inject(['sessionQuery'], (queryCtx) => { sessionQuery = queryCtx.sessionQuery; });
+  }
+  const prefixRoute = createPrefixRouteRpcHandler({
+    store: getPrefixRouteStore(),
+    listSessions: (options) => listRecentSessions(sessionQuery, options),
+  });
+  const delivery = createDeliveryRpcHandler(service);
   return registerManagementRpc(ctx,
     DELIVERY_RPC_CHANNEL,
-    createDeliveryRpcHandler(service),
+    (endpoint, payload, signal) => Object.values(PREFIX_ROUTE_ENDPOINTS).includes(endpoint)
+      ? prefixRoute(endpoint, payload, signal)
+      : delivery(endpoint, payload, signal),
     { authority: resolveRpcAuthority(authority) },
   );
 }

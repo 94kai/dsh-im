@@ -26,6 +26,10 @@ export default {
   '没有名称包含「{keyword}」的工作区，请先执行 /ws 查看全部工作区。':
     'No Workspace matches "{keyword}"; send /ws to list every Workspace.',
   '最近会话（{count}）：': 'Recent Sessions ({count}):',
+  '前缀后面没有内容：请在 {prefix} 之后输入要发给目标会话的内容。':
+    'Nothing after the prefix: type the message after {prefix} to send it to the routed Session.',
+  '前缀路由的目标会话不可用：请到 DSH 设置 → IM机器人 → 该机器人的“前缀路由”里重新选择目标会话，或检查该会话是否已被删除。':
+    'The prefix route target Session is unavailable: pick the target again under DSH Settings → IM bot → Prefix route, or check whether that Session was deleted.',
   '最近没有可切换的会话。': 'No recent Session to switch to.',
   '用法：/sl 或 /sl 序号': 'Usage: /sl or /sl <index>',
   '最近会话序号不存在，请先执行 /sl 查看序号。':
