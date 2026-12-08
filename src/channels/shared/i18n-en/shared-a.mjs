@@ -196,6 +196,10 @@ export default {
     '/session <Session ID, workspace index, or title keyword>  Bind this chat to the specified session',
   '/sess  同一命令的别名（/session 被客户端同名命令抢占时使用）':
     '/sess  Alias of the same command (use it when a client claims /session)',
+  '列出最近会话并切换': 'List recent sessions and switch',
+  '/sl  列出最近使用过的 10 个会话（跨工作区，按时间倒序）':
+    '/sl  List the 10 most recently used sessions (across Workspaces, newest first)',
+  '/sl 序号  切换到该会话': '/sl <index>  Switch to that session',
   '归档指定会话（DSH 能力）': 'Archive a session (a DSH capability)',
   '/sessionarchive（或 /sessarchive）Session ID  归档一个会话；序号只做预览':
     '/sessionarchive (or /sessarchive) <Session ID>  Archive one session; an index only previews',

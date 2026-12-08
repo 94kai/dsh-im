@@ -15,6 +15,17 @@ const SESSION_LIST_COMMAND = /^\/(?:sessionlist|sessions)(?:\s+([\s\S]+))?$/i;
 const WORKSPACE_KEYWORD_AMBIGUOUS = '名称包含「{keyword}」的工作区有多个，请用序号或更完整的关键字切换：';
 const WORKSPACE_KEYWORD_AMBIGUOUS_HINT = '回复 /workspace 工作区序号，或改用更完整的关键字。';
 const WORKSPACE_KEYWORD_MISS = '没有名称包含「{keyword}」的工作区，请先执行 /ws 查看全部工作区。';
+// `/sl` answers "where was I just now" without asking which Workspace the
+// Session is in: one recency list across the registered Workspaces, and the
+// numbers in it are what `/sl N` switches to.
+const SESSION_RECENT_COMMAND = /^\/sl(?:\s+([\s\S]+))?$/i;
+const MAX_RECENT_SESSIONS = 10;
+const SESSION_RECENT_HEADER = '最近会话（{count}）：';
+const SESSION_RECENT_EMPTY = '最近没有可切换的会话。';
+const SESSION_RECENT_USAGE = '用法：/sl 或 /sl 序号';
+const SESSION_RECENT_INDEX_MISS = '最近会话序号不存在，请先执行 /sl 查看序号。';
+const SESSION_RECENT_SKIPPED = '另有 {count} 个工作区暂时无法读取，未包含在最近会话中。';
+const SESSION_RECENT_HINT = '切换用法：/sl 序号（按上面的顺序）；按 ID 绑定：/session Session ID';
 // `/session` stays the advertised name. Some clients own a slash command of the
 // same name and grab the input box before the bot sees it, so `/sess` is
 // accepted as a short alias that survives those clients.
@@ -600,6 +611,105 @@ async function allWorkspacesSessionListing(harness, limit, conversationKey, { in
   return commandResult(message, splitWorkspaceCommandMessage(message));
 }
 
+/**
+ * The recency list behind `/sl`: every live Session of every registered
+ * Workspace, newest first, capped at MAX_RECENT_SESSIONS. A Workspace whose
+ * list cannot be read is counted and skipped so one broken Workspace never
+ * hides the others.
+ */
+async function recentSessionListing(harness, conversationKey) {
+  if (typeof harness?.listWorkspaces !== 'function'
+    && typeof harness?.listWorkspaceEntries !== 'function') {
+    return { error: t('当前机器人暂不支持跨工作区列出会话。') };
+  }
+  const { current, paths, titles } = await workspacePathSnapshot(harness, {
+    includeTitles: true,
+    conversationKey,
+  });
+  if (paths.length === 0) {
+    return { error: t('当前 Harness Host 上没有仍然存在的已登记工作区。') };
+  }
+  // Archived Sessions are left out: a number in this list has to be a Session
+  // `/sl N` may bind, and archiving a Session is exactly what makes it unbound.
+  const entries = [];
+  let failed = 0;
+  for (const workspace of paths) {
+    const sessions = await listWorkspaceSessionsOrNull(harness, workspace);
+    if (sessions === null) {
+      failed += 1;
+      continue;
+    }
+    for (const session of sessions) {
+      if (session?.archived === true) continue;
+      const sessionId = safeDisplayText(session?.sessionId);
+      if (!validSessionId(sessionId)) continue;
+      entries.push({
+        sessionId,
+        title: session?.summaryAvailable === false
+          ? t('标题暂不可用')
+          : safeDisplayText(session?.title) || t('暂无标题'),
+        time: typeof session?.time === 'number' && Number.isFinite(session.time) ? session.time : 0,
+        workspace,
+        workspaceLabel: workspaceGroupLabel(workspace, titles),
+      });
+    }
+  }
+  harness.assertWorkspaceScope?.();
+  entries.sort((a, b) => b.time - a.time);
+  return { current, failed, entries: entries.slice(0, MAX_RECENT_SESSIONS) };
+}
+
+function recentSessionMessage({ failed, entries }, boundSessionId) {
+  const lines = [t(SESSION_RECENT_HEADER, { count: entries.length })];
+  if (failed > 0) lines.push(t(SESSION_RECENT_SKIPPED, { count: failed }));
+  lines.push('');
+  for (const [index, entry] of entries.entries()) {
+    const timeText = entry.time ? formatSessionRelativeTime(entry.time) : '';
+    const annotation = `${timeText ? ` · ${timeText}` : ''}`
+      + `${entry.sessionId === boundSessionId ? t('（当前绑定）') : ''}`;
+    lines.push(
+      `${index + 1}. ${entry.title}${annotation}`,
+      t('工作区：{workspace}', { workspace: entry.workspaceLabel }),
+      `   ID: ${entry.sessionId}`,
+    );
+  }
+  lines.push('', t(SESSION_RECENT_HINT));
+  return lines.join('\n');
+}
+
+async function runRecentSessionCommand(command, harness, conversationKey) {
+  const argument = SESSION_RECENT_COMMAND.exec(command)?.[1]?.trim() ?? '';
+  if (typeof harness?.listWorkspaceSessions !== 'function') {
+    return commandResult(t('当前机器人暂不支持列出工作区会话。'));
+  }
+  try {
+    const listing = await recentSessionListing(harness, conversationKey);
+    if (listing.error) return commandResult(listing.error);
+    if (!argument) {
+      if (listing.entries.length === 0) return commandResult(t(SESSION_RECENT_EMPTY));
+      const message = recentSessionMessage(listing, boundSessionIdFor(harness, conversationKey));
+      return commandResult(message, splitWorkspaceCommandMessage(message));
+    }
+    if (!/^\d+$/u.test(argument)) return commandResult(t(SESSION_RECENT_USAGE));
+    const position = Number(argument);
+    if (!Number.isSafeInteger(position) || position < 1 || position > listing.entries.length) {
+      return commandResult(t(SESSION_RECENT_INDEX_MISS));
+    }
+    // Bind through /session so the success receipt, the Workspace adoption and
+    // every failure message stay identical to the ID form.
+    return runSessionBindCommand(
+      `/session ${listing.entries[position - 1].sessionId}`,
+      harness,
+      conversationKey,
+    );
+  } catch (error) {
+    if (error?.code === 'workspace-bot-not-found') {
+      return commandResult(t('机器人正在移除或已重新接入，无法列出原会话的工作区会话。'));
+    }
+    return commandResult(t('暂时无法获取会话列表，请稍后重试。'));
+  }
+}
+
 async function runSessionListCommand(match, harness, conversationKey) {
   const request = parseSessionListArgument(match[1]);
   if (request.error) return commandResult(request.error);
@@ -1112,6 +1222,9 @@ export async function runWorkspaceCommand(text, harness, conversationKey) {
   if (threadMatch) {
     return runConversationWorkspaceCommand(command, harness, conversationKey);
   }
+  if (SESSION_RECENT_COMMAND.test(command)) {
+    return runRecentSessionCommand(command, harness, conversationKey);
+  }
   if (SESSION_ARCHIVE_PREFIX.test(command)) {
     return runSessionArchiveCommand(command, harness, conversationKey);
   }
@@ -1177,6 +1290,7 @@ export function isWorkspaceCommand(text) {
   if (typeof text !== 'string') return false;
   const command = text.trim();
   return SESSION_BIND_PREFIX.test(command)
+    || SESSION_RECENT_COMMAND.test(command)
     || SESSION_ARCHIVE_PREFIX.test(command)
     || SESSION_LIST_COMMAND.test(command)
     || WORKSPACE_LIST_COMMAND.test(command)

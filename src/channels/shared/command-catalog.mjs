@@ -80,6 +80,10 @@ export const SHARED_COMMAND_CATALOG = Object.freeze([
     '/session Session ID、当前工作区序号或标题关键词  将当前聊天绑定到指定会话',
     '/sess  同一命令的别名（/session 被客户端同名命令抢占时使用）',
   ], { aliases: [{ name: 'sess', menuVisible: false }] }),
+  defineCatalogCommand('sl', '列出最近会话并切换', [
+    '/sl  列出最近使用过的 10 个会话（跨工作区，按时间倒序）',
+    '/sl 序号  切换到该会话',
+  ]),
   defineCatalogCommand('sessionarchive', '归档指定会话（DSH 能力）', [
     '/sessionarchive（或 /sessarchive）Session ID  归档一个会话；序号只做预览',
     '/sessionarchive <Session ID> --stop  归档前先停止该会话正在运行的任务',

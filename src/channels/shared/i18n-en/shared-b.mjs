@@ -25,6 +25,15 @@ export default {
     'Reply /workspace Workspace index, or use a more specific keyword.',
   '没有名称包含「{keyword}」的工作区，请先执行 /ws 查看全部工作区。':
     'No Workspace matches "{keyword}"; send /ws to list every Workspace.',
+  '最近会话（{count}）：': 'Recent Sessions ({count}):',
+  '最近没有可切换的会话。': 'No recent Session to switch to.',
+  '用法：/sl 或 /sl 序号': 'Usage: /sl or /sl <index>',
+  '最近会话序号不存在，请先执行 /sl 查看序号。':
+    'That recent-session index does not exist; run /sl first.',
+  '另有 {count} 个工作区暂时无法读取，未包含在最近会话中。':
+    '{count} more Workspace(s) could not be read and are not included in the recent list.',
+  '切换用法：/sl 序号（按上面的顺序）；按 ID 绑定：/session Session ID':
+    'To switch: /sl <index> (in the order above); to bind by ID: /session Session ID',
   '查看会话：/sessionlist 工作区序号或绝对路径':
     'To view Sessions: /sessionlist Workspace index or absolute path',
   '机器人正在移除或已重新接入，无法列出原会话的工作区。':
