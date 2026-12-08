@@ -101,6 +101,8 @@ const FAILURE_MESSAGES = Object.freeze({
     '当前会话已归档，无法继续处理。有命令权限时可发送 /new 创建新会话；否则请联系管理员在 DSH 中取消归档，或为你开启命令权限。',
   SESSION_BUSY:
     '当前会话仍在处理上一项任务。请等待完成，或发送 /stop 后重试。',
+  PREFIX_ROUTE_EMPTY:
+    '前缀后面没有内容：请在配置的前缀之后输入要发给目标会话的内容。',
   PREFIX_ROUTE_SESSION:
     '前缀路由的目标会话不可用：请到 DSH 设置 → IM机器人 → 该机器人的“前缀路由”里重新选择目标会话，或检查该会话是否已被删除。',
   SESSION_STALE:
@@ -182,6 +184,7 @@ function failureCode(error, details) {
   if (isSessionNotFound(code)) return 'SESSION_NOT_FOUND';
   if (code === 'session-unreadable') return 'SESSION_UNREADABLE';
   if (code === 'session-archived') return 'SESSION_ARCHIVED';
+  if (code === 'prefix-route-empty') return 'PREFIX_ROUTE_EMPTY';
   if (code === 'prefix-route-session-unavailable') return 'PREFIX_ROUTE_SESSION';
   if (code === 'agent-busy') return 'SESSION_BUSY';
   if (code === 'workspace-session-stale') return 'SESSION_STALE';

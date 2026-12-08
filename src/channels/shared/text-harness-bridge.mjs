@@ -14,7 +14,6 @@ import {
   enhanceContextContent,
 } from './context-enhancement.mjs';
 import { runWorkspaceCommand, workspaceSwitchFailureText } from './workspace-command.mjs';
-import { stripPrefixRoute } from './prefix-route.mjs';
 import { runStatusCommand } from './status-command.mjs';
 import { runCompactCommand } from './compact-command.mjs';
 import { isClearCommand, runClearCommand } from './clear-command.mjs';
@@ -1119,21 +1118,7 @@ export class TextHarnessBridge {
     }
 
     const target = message.replyTarget;
-    const rawText = controlTextOf(message);
-    // Per-bot prefix routing: a message that opens with the configured prefix
-    // is sent to a fixed Session (in whatever Workspace it lives) and the
-    // conversation binding is left alone, so ordinary messages keep their own
-    // Session and reply delivery is unchanged.
-    let prefixRoute = null;
-    if (typeof this.#harness.prefixRoute === 'function') {
-      try {
-        prefixRoute = await this.#harness.prefixRoute();
-      } catch {
-        prefixRoute = null;
-      }
-    }
-    const routedText = prefixRoute ? stripPrefixRoute(prefixRoute, rawText) : null;
-    const text = routedText ?? rawText;
+    const text = controlTextOf(message);
     const batchSubmission = message.batchSubmission;
     let stream = null;
     let semanticStream = false;
@@ -1160,12 +1145,6 @@ export class TextHarnessBridge {
       const hasImages = hasInboundImages(message);
       const hasFiles = hasInboundFiles(message);
       const hasReply = hasReplyReference(message);
-      if (routedText !== null && !text && !hasImages && !hasFiles) {
-        await this.#bot.sendText(target, t('前缀后面没有内容：请在 {prefix} 之后输入要发给目标会话的内容。', {
-          prefix: prefixRoute.prefix,
-        }));
-        return;
-      }
       if (!text && !hasImages && !hasFiles && !hasReply) {
         await this.#bot.sendText(target, t('目前支持文字、图片和文件消息。'));
         return;
@@ -1426,7 +1405,6 @@ export class TextHarnessBridge {
         key: conversationKey,
         text,
         content,
-        fixedSessionId: routedText === null ? null : prefixRoute.sessionId,
         titleText: batchSubmission?.title,
         sourceGuidance: snapshot?.config?.guidance,
         contextEnhanced,

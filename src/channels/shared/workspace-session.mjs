@@ -4,6 +4,7 @@ import { initialSessionTitle } from './session-title.mjs';
 import { extractConnectionEvidence, messageDiagnosticError } from './connection-error.mjs';
 import { t } from './i18n.mjs';
 import { replyContentFinalAnswerOnly } from './reply-content.mjs';
+import { stripPrefixRoute } from './prefix-route.mjs';
 
 export const WORKSPACE_SESSION_STALE = 'workspace-session-stale';
 
@@ -92,6 +93,44 @@ async function createSession(harness, options) {
  * prompt context. It is never re-derived from the prompt, which also carries
  * whatever the user typed.
  */
+
+/**
+ * Per-bot prefix routing resolved once per turn, so every channel gets it from
+ * the same place: a message that opens with the bot's prefix goes to a fixed
+ * Session (in whatever Workspace it lives) and the conversation binding is left
+ * untouched. Nothing changes when the bot has no route or the message does not
+ * start with the prefix.
+ */
+async function resolvePrefixRoute(harness, { text, content, fixedSessionId }) {
+  if (fixedSessionId) return { fixedSessionId, text, content };
+  let route = null;
+  if (typeof harness?.prefixRoute === 'function') {
+    try {
+      route = await harness.prefixRoute();
+    } catch {
+      route = null;
+    }
+  }
+  const stripped = route ? stripPrefixRoute(route, text) : null;
+  if (stripped === null) return { fixedSessionId, text, content };
+  if (!stripped && content === undefined) {
+    throw Object.assign(new Error('Prefix route message has no content'), {
+      code: 'prefix-route-empty',
+    });
+  }
+  let routedContent = content;
+  if (typeof content === 'string' && content === text) {
+    routedContent = stripped;
+  } else if (Array.isArray(content)) {
+    // Keep the blocks the channel added; only the user's own words lose the
+    // prefix, so the target Session never sees the marker.
+    routedContent = content.map((block) => (
+      block?.type === 'text' && block.text === text ? { ...block, text: stripped } : block
+    ));
+  }
+  return { fixedSessionId: route.sessionId, text: stripped, content: routedContent };
+}
+
 export async function askInWorkspaceSession({
   harness,
   state,
@@ -109,6 +148,9 @@ export async function askInWorkspaceSession({
   onNotice,
   fixedSessionId = null,
 }) {
+  ({ fixedSessionId, text, content } = await resolvePrefixRoute(harness, {
+    text, content, fixedSessionId,
+  }));
   const initialTitle = contextEnhanced
     ? initialSessionTitle({
         text: titleText ?? text,
