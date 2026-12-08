@@ -17,8 +17,14 @@ export default {
   '当前 Harness Host 上存在的工作区（{count}）：':
     'Workspaces on the current Harness Host ({count}):',
   '（当前）': '(current)',
-  '切换用法：/workspace 工作区序号或绝对路径':
-    'To switch: /workspace Workspace index or absolute path',
+  '切换用法：/workspace 工作区序号、绝对路径或名称关键字':
+    'To switch: /workspace Workspace index, absolute path or name keyword',
+  '名称包含「{keyword}」的工作区有多个，请用序号或更完整的关键字切换：':
+    'Several Workspaces match "{keyword}"; switch by index or a more specific keyword:',
+  '回复 /workspace 工作区序号，或改用更完整的关键字。':
+    'Reply /workspace Workspace index, or use a more specific keyword.',
+  '没有名称包含「{keyword}」的工作区，请先执行 /ws 查看全部工作区。':
+    'No Workspace matches "{keyword}"; send /ws to list every Workspace.',
   '查看会话：/sessionlist 工作区序号或绝对路径':
     'To view Sessions: /sessionlist Workspace index or absolute path',
   '机器人正在移除或已重新接入，无法列出原会话的工作区。':
@@ -133,8 +139,8 @@ export default {
   '归档：{archived}': 'Archived: {archived}',
   '是': 'Yes',
   '否': 'No',
-  '用法：/workspace 工作区序号或绝对路径':
-    'Usage: /workspace Workspace index or absolute path',
+  '用法：/workspace 工作区序号、绝对路径或名称关键字':
+    'Usage: /workspace Workspace index, absolute path or name keyword',
   '查看或切换工作区': 'View or switch Workspace',
   '/workspace 或 /ws  查看可切换的工作区（点按钮切换）':
     '/workspace or /ws  View switchable Workspaces (tap a button to switch)',
@@ -142,8 +148,8 @@ export default {
     '/workspacelist, /wsl, /workspaces  Workspace-list aliases (same as /ws)',
   '当前机器人暂不支持切换工作区。': 'This bot does not support switching Workspaces yet.',
   '工作区已切换为：{workspace}': 'Workspace switched to: {workspace}',
-  '{message}\n用法：/workspace 工作区序号或绝对路径':
-    '{message}\nUsage: /workspace Workspace index or absolute path',
+  '{message}\n用法：/workspace 工作区序号、绝对路径或名称关键字':
+    '{message}\nUsage: /workspace Workspace index, absolute path or name keyword',
   '机器人正在移除或已重新接入，无法切换原会话的工作区。':
     'The bot is being removed or has been reconnected; cannot switch the Workspace of the original Session.',
 
