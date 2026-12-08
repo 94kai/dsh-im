@@ -139,8 +139,8 @@ export default {
   '查看或切换当前推理等级': 'Show or switch the current reasoning effort',
   '/new  开启一个全新会话': '/new  Start a brand-new session',
   '/compact  压缩当前会话的较早上下文': '/compact  Compact the earlier context of the current session',
-  '/workspace 工作区序号或绝对路径  切换工作区':
-    '/workspace <workspace index or absolute path>  Switch workspace',
+  '/workspace 工作区序号、绝对路径或名称关键字  切换工作区':
+    '/workspace <index, absolute path or name keyword>  Switch workspace',
   '设置当前对话专属工作区': 'Set a workspace dedicated to this conversation',
   '/conv 或 /conversation  查看当前对话工作区':
     '/conv or /conversation  Show the workspace of this conversation',

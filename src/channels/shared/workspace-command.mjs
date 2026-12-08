@@ -9,6 +9,12 @@ const WORKSPACE_COMMAND = /^\/(?:workspace|ws)(?:\s+([\s\S]+))?$/i;
 const WORKSPACE_LIST_COMMAND = /^\/(?:workspacelist|workspaces|wsl)(?:\s+([\s\S]+))?$/i;
 const THREAD_WORKSPACE_COMMAND = /^\/(?:conv|conversation|thread)(?:\s+([\s\S]+))?$/i;
 const SESSION_LIST_COMMAND = /^\/(?:sessionlist|sessions)(?:\s+([\s\S]+))?$/i;
+// A /ws argument that is neither an index nor an absolute path is a name
+// keyword: it is matched against the registered Workspace paths, so switching
+// no longer needs the listing first.
+const WORKSPACE_KEYWORD_AMBIGUOUS = '名称包含「{keyword}」的工作区有多个，请用序号或更完整的关键字切换：';
+const WORKSPACE_KEYWORD_AMBIGUOUS_HINT = '回复 /workspace 工作区序号，或改用更完整的关键字。';
+const WORKSPACE_KEYWORD_MISS = '没有名称包含「{keyword}」的工作区，请先执行 /ws 查看全部工作区。';
 // `/session` stays the advertised name. Some clients own a slash command of the
 // same name and grab the input box before the bot sees it, so `/sess` is
 // accepted as a short alias that survives those clients.
@@ -212,6 +218,38 @@ export async function workspacePathSnapshot(harness, { includeTitles = false, in
   return { current: current ?? null, paths, ...(includeTitles ? { titles } : {}) };
 }
 
+/**
+ * Resolve a keyword against the registered Workspace paths (case-insensitive
+ * substring). Positions are the /workspacelist indexes, so the numbered
+ * candidates answer to the same `/ws N` the listing does.
+ */
+async function workspaceKeywordMatches(harness, keyword) {
+  if (typeof harness?.listWorkspaces !== 'function') {
+    return { error: t('当前机器人暂不支持列出工作区。') };
+  }
+  try {
+    const { current, paths, titles } = await workspacePathSnapshot(harness, { includeTitles: true });
+    const needle = keyword.toLowerCase();
+    const matches = [];
+    for (const [index, workspace] of paths.entries()) {
+      if (workspace.toLowerCase().includes(needle)) matches.push({ workspace, index: index + 1 });
+    }
+    return { current, titles, matches };
+  } catch (error) {
+    if (error?.code === 'workspace-bot-not-found') {
+      return { error: t('机器人正在移除或已重新接入，无法列出原会话的工作区。') };
+    }
+    return { error: t('暂时无法获取工作区列表，请稍后重试。') };
+  }
+}
+
+function workspaceKeywordCandidatesMessage(keyword, matches) {
+  const lines = [t(WORKSPACE_KEYWORD_AMBIGUOUS, { keyword }), ''];
+  for (const match of matches) lines.push(`${match.index}. ${match.workspace}`);
+  lines.push('', t(WORKSPACE_KEYWORD_AMBIGUOUS_HINT));
+  return lines.join('\n');
+}
+
 export function splitWorkspaceCommandMessage(message) {
   const messages = [];
   let offset = 0;
@@ -257,7 +295,7 @@ async function workspaceListingCommand(harness, { includeConversationDirectories
         `${index + 1}. ${workspace}${workspace === current ? t('（当前）') : ''}`
       )),
       '',
-      t('切换用法：/workspace 工作区序号或绝对路径'),
+      t('切换用法：/workspace 工作区序号、绝对路径或名称关键字'),
       t('对话专属：/conv 工作区序号或绝对路径（仅影响当前对话）'),
       t('查看会话：/sessionlist 工作区序号或绝对路径'),
       t('不带工作区参数时，/sessionlist 默认列出当前对话的有效工作区。'),
@@ -1055,7 +1093,7 @@ export function workspaceSwitchFailureText(error) {
   if (['workspace-not-absolute', 'workspace-not-found', 'workspace-not-directory']
     .includes(error?.code)) {
     return t(`{message}
-用法：/workspace 工作区序号或绝对路径`, { message: error.message });
+用法：/workspace 工作区序号、绝对路径或名称关键字`, { message: error.message });
   }
   if (error?.code === 'workspace-bot-not-found') {
     return t('机器人正在移除或已重新接入，无法切换原会话的工作区。');
@@ -1105,6 +1143,26 @@ export async function runWorkspaceCommand(text, harness, conversationKey) {
         return commandResult(t('工作区序号不存在，请先执行 /workspacelist。'));
       }
       selected = paths[position - 1];
+    } else if (!isAbsolute(workspace)) {
+      const keyword = safeDisplayText(workspace);
+      const matched = await workspaceKeywordMatches(harness, workspace);
+      if (matched.error) return commandResult(matched.error);
+      if (matched.matches.length === 0) {
+        return commandResult(t(WORKSPACE_KEYWORD_MISS, { keyword }));
+      }
+      if (matched.matches.length > 1) {
+        const message = workspaceKeywordCandidatesMessage(keyword, matched.matches);
+        // Same payload shape as the listing, so a channel with an inline
+        // keyboard turns the candidates into buttons instead of plain text.
+        return commandResult(message, splitWorkspaceCommandMessage(message), {
+          listing: {
+            current: matched.current,
+            paths: matched.matches.map((match) => match.workspace),
+            titles: matched.titles ?? {},
+          },
+        });
+      }
+      selected = matched.matches[0].workspace;
     }
     const current = await harness.switchWorkspace(selected);
     return commandResult(t('工作区已切换为：{workspace}', { workspace: current }));

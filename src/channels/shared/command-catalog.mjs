@@ -46,7 +46,7 @@ export const SHARED_COMMAND_CATALOG = Object.freeze([
   // there is one workspace entry to choose from.
   defineCatalogCommand('workspace', '查看或切换工作区', [
     '/workspace 或 /ws  查看可切换的工作区（点按钮切换）',
-    '/workspace 工作区序号或绝对路径  切换工作区',
+    '/workspace 工作区序号、绝对路径或名称关键字  切换工作区',
   ], { aliases: [{ name: 'ws', menuVisible: false }] }),
   defineCatalogCommand('conv', '设置当前对话专属工作区', [
     '/conv 或 /conversation  查看当前对话工作区',
